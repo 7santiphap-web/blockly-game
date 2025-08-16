@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ชุดแบบฝึกการเขียนโปรแกรมแบบบล็อกแสนสนุก | Canva Code</title>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root{
+      --cyan1:#06b6d4; --cyan2:#2563eb;
+      --pink1:#ec4899; --pink2:#a21caf;
+      --slate:#0f172a; --grayLight:#f3f4f6;
+      --amber:#f59e0b;
+    }
+    body{ font-family:'Kanit', system-ui, -apple-system, Segoe UI, Roboto, 'Noto Sans Thai', sans-serif; background:#fff; color:#0f172a; }
+
+    /* Board */
+    .grid-board{ display:grid; grid-template-columns:repeat(10, 1fr); grid-template-rows:repeat(10, 1fr); gap:6px; }
+    .cell{ position:relative; background:#f8fafc; border:1px solid #e5e7eb; border-radius:12px; overflow:hidden; }
+    .cell::after{ content:""; position:absolute; inset:0; background: radial-gradient(closest-side, rgba(15,23,42,.04), transparent 70%); pointer-events:none; }
+    .idx{ position:absolute; right:8px; bottom:6px; font-size:12px; color:#0f172a; opacity:.22; font-weight:700; pointer-events:none; }
+    .trail{ position:absolute; inset:0; pointer-events:none; }
+    .trail .dot{ position:absolute; width:10px; height:10px; border-radius:999px; background:rgba(37,99,235,.35); transform:translate(-50%,-50%); box-shadow:0 2px 6px rgba(37,99,235,.25); }
+
+    /* Start/Goal highlight */
+    .start-overlay{ position:absolute; inset:0; background:rgba(245,158,11,.22); border:2px solid rgba(245,158,11,.6); border-radius:12px; pointer-events:none; }
+    .goal-overlay{ position:absolute; inset:0; background:rgba(16,185,129,.18); border:2px solid rgba(16,185,129,.6); border-radius:12px; pointer-events:none; }
+
+    /* Robot & Goal Flag */
+    .robot{ width:100%; height:100%; display:flex; align-items:center; justify-content:center; transition: transform .25s ease; }
+    .robot-holder{ transition: all .25s ease; }
+    .goal{ position:absolute; inset:6px; border-radius:12px; }
+    .goal-bounce{ animation: goalPulse 1.6s infinite; }
+    @keyframes goalPulse { 0%,100%{ transform:scale(1) } 50%{ transform:scale(1.08) } }
+
+    /* Rocks */
+    .rock-holder{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+
+    /* Workspace pane (no sidebar, full width area) */
+    .mainpane{ background:#f3f4f6; border:1px solid #e5e7eb; border-radius:16px; overflow:hidden; }
+    .main-header{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border-bottom:1px solid #e5e7eb; background:#fff; }
+    .howto{ padding:10px 12px; border-bottom:1px solid #e5e7eb; background:#fff; color:#334155; }
+
+    /* Command row (top of workspace) */
+    .quick-row{ background:#ffffff; border-top:1px solid #e5e7eb; border-bottom:1px solid #e5e7eb; padding:8px 12px; }
+    .cmdbar{ display:flex; gap:8px; overflow-x:auto; }
+
+    /* Program canvas: taller (about 2x) */
+    #programArea{ padding:14px; min-height: 520px; max-height: 64vh; overflow:auto; display:flex; flex-direction:column; gap:8px; }
+
+    /* Puzzle blocks */
+    .puzzle{ position:relative; display:inline-flex; align-items:center; gap:8px; padding:10px 14px; color:#fff; font-weight:800; letter-spacing:.2px; border-radius:12px; user-select:none; cursor:grab; box-shadow: 0 6px 14px rgba(2, 6, 23, .15), inset 0 -3px 0 rgba(2, 6, 23, .22); transition: transform .08s ease, opacity .2s ease; }
+    .puzzle:active{ transform:scale(.98); }
+    .puzzle-dir{ background: linear-gradient(135deg, var(--cyan1), var(--cyan2)); }
+    .puzzle-loop{ background: linear-gradient(135deg, var(--pink1), var(--pink2)); }
+    /* tabs & slots to look connectable */
+    .puzzle::before, .puzzle::after{ content:""; position:absolute; left:18px; right:18px; height:10px; background:rgba(255,255,255,.28); border-radius:10px; box-shadow: inset 0 2px 0 rgba(255,255,255,.25); }
+    .puzzle::before{ top:-8px; }
+    .puzzle::after{ bottom:-8px; height:9px; background:linear-gradient(to bottom, rgba(0,0,0,.18), rgba(255,255,255,0)); }
+    .icon{ width:22px; height:22px; }
+    .puzzle.small{ padding:8px 12px; }
+    /* Compact size inside program area */
+    #programArea .puzzle.small{ padding:5px 10px; }
+    #programArea .icon{ width:18px; height:18px; }
+
+    /* Loop inner slot and selector (fixed menu inside) */
+    .inner-slot{ border:2px dashed rgba(0,0,0,.2); background: rgba(255,255,255,.9); border-radius:12px; padding:12px; margin-top:10px; min-height:70px; display:flex; align-items:flex-start; gap:8px; overflow-x:auto; white-space:nowrap; }
+    .inner-slot > .puzzle{ display:inline-flex; margin-right:8px; }
+    .loop-controls{ display:flex; align-items:center; gap:8px; margin-top:8px; }
+    .loop-select{ background:rgba(255,255,255,.9); color:#111827; border-radius:10px; padding:6px 10px; font-weight:800; }
+    .drop-highlight{ outline:3px dashed rgba(15,23,42,.25); border-radius:12px; }
+
+    /* Confetti canvas */
+    #confettiCanvas{ position:absolute; inset:0; pointer-events:none; }
+
+    /* Bottom controls */
+    .bottom-bar{ position:sticky; bottom:0; z-index:30; background:rgba(255,255,255,.98); backdrop-filter:saturate(150%) blur(6px); border-top:1px solid #e5e7eb; }
+  </style>
+</head>
+<body>
+  <div class="max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-8">
+    <!-- Title -->
+    <div class="text-center mb-2">
+      <h1 class="text-2xl md:text-3xl font-bold">ชุดแบบฝึกการเขียนโปรแกรมแบบบล็อกแสนสนุก</h1>
+      <div class="text-slate-600 mt-1 text-sm">สื่อการสอนรายวิชา วิทยาการคำนวณ (Coding)</div>
+    </div>
+
+    <!-- How-to moved just under title -->
+    <section class="mb-4 bg-amber-50 border border-amber-200 rounded-2xl p-4">
+      <h3 class="font-semibold mb-1">วิธีเล่น</h3>
+      <p class="text-slate-700 text-sm">
+        1) ลากบล็อกคำสั่งจากแถบด้านบนไปวางในพื้นที่ “โปรแกรมของฉัน” ด้านล่างให้เรียงเป็นเส้นเดียว<br>
+        2) ใช้บล็อก “ทำซ้ำ” เลือกจำนวนรอบ จากเมนู แล้ววางบล็อก N/S/E/W ไว้ด้านในได้โดยลากทับตัวบล็อกทำซ้ำได้เลย<br>
+        3) กดปุ่ม “เริ่ม” เพื่อให้หุ่นยนต์เดิน หลีกเลี่ยงสิ่งกีดขวาง จุดเริ่มเป็นสีส้ม และเส้นชัยเป็นสีเขียว
+      </p>
+    </section>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Board -->
+      <section class="lg:col-span-7 bg-white rounded-2xl p-4 md:p-6 border border-slate-200 relative overflow-hidden">
+        <h2 class="text-lg font-semibold mb-3">พื้นที่แสดงผล</h2>
+        <div class="relative">
+          <canvas id="confettiCanvas"></canvas>
+          <div id="board" class="grid-board aspect-square"></div>
+        </div>
+        <div class="mt-3 flex items-center justify-between text-slate-700">
+          <div class="text-sm">ตำแหน่ง: <span id="posText">A10</span> • ทิศ: <span id="dirText">ขวา</span></div>
+          <div id="statusText" class="text-sm font-semibold"></div>
+        </div>
+      </section>
+
+      <!-- Workspace (no sidebar, full width program area) -->
+      <section class="lg:col-span-5">
+        <div class="mainpane">
+
+
+          <!-- Command bar (moved to top of workspace) -->
+          <div class="quick-row">
+            <div id="cmdBar" class="cmdbar">
+              <div class="puzzle puzzle-dir small" draggable="true" data-type="N" title="NORTH">
+                <svg class="icon" viewBox="0 0 24 24"><path fill="#fff" d="M12 2l5 5h-3v15h-4V7H7z"/></svg><span class="text">N</span>
+              </div>
+              <div class="puzzle puzzle-dir small" draggable="true" data-type="S" title="SOUTH">
+                <svg class="icon" viewBox="0 0 24 24" style="transform:rotate(180deg)"><path fill="#fff" d="M12 2l5 5h-3v15h-4V7H7z"/></svg><span class="text">S</span>
+              </div>
+              <div class="puzzle puzzle-dir small" draggable="true" data-type="E" title="EAST">
+                <svg class="icon" viewBox="0 0 24 24" style="transform:rotate(90deg)"><path fill="#fff" d="M12 2l5 5h-3v15h-4V7H7z"/></svg><span class="text">E</span>
+              </div>
+              <div class="puzzle puzzle-dir small" draggable="true" data-type="W" title="WEST">
+                <svg class="icon" viewBox="0 0 24 24" style="transform:rotate(-90deg)"><path fill="#fff" d="M12 2l5 5h-3v15h-4V7H7z"/></svg><span class="text">W</span>
+              </div>
+              <!-- Repeat with fixed selector menu inside (easy to set) -->
+              <div class="puzzle puzzle-loop small loop" draggable="true" data-type="LOOP" data-count="5" title="ทำซ้ำ">
+                <svg class="icon" viewBox="0 0 24 24"><path fill="#fff" d="M17 1v4H7.8A6.8 6.8 0 0 0 1 11.8 6.8 6.8 0 0 0 7.8 18H10v-2H7.8A4.8 4.8 0 0 1 3 11.8 4.8 4.8 0 0 1 7.8 7H17v4l6-5-6-5z"/></svg>
+                <span class="text">ทำซ้ำ</span>
+                <select class="loop-select ml-1 cntSelect" aria-label="จำนวนรอบ">
+                  <option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option><option>8</option><option>10</option><option>12</option><option>15</option><option>20</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Program header -->
+          <div class="main-header">
+            <div class="text-slate-700 font-semibold">โปรแกรมของฉัน</div>
+            <div class="text-slate-600 text-sm" id="counterText">บล็อก: 0 ชิ้น</div>
+          </div>
+
+          <!-- Program area (taller and empty/cleared) -->
+          <div id="programArea" class="bg-white">
+            <div id="programEmpty" class="text-slate-500 text-center py-6 bg-white/60 rounded-xl border border-slate-200">
+              วางบล็อกที่นี่
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Bottom sticky controls -->
+    <div class="bottom-bar mt-6 rounded-t-2xl px-3 md:px-6 py-3">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-center gap-2 md:gap-3">
+        <button id="btnRun" class="px-6 md:px-8 py-3 md:py-4 rounded-2xl font-bold text-white bg-gradient-to-r from-emerald-500 to-emerald-600 shadow-lg hover:from-emerald-600 hover:to-emerald-700 active:scale-95 flex items-center gap-2">
+          <svg viewBox="0 0 24 24" class="w-6 h-6"><path fill="white" d="M8 5v14l11-7z"/></svg>
+          เริ่ม
+        </button>
+        <button id="btnStep" class="px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold active:scale-95">ทีละขั้น</button>
+        <button id="btnReset" class="px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold active:scale-95">รีเซ็ตหุ่นยนต์</button>
+        <button id="btnClear" class="px-4 py-3 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-semibold active:scale-95">ล้างโปรแกรม</button>
+      </div>
+    </div>
+
+    <!-- Credit -->
+    <footer class="mt-8 text-center text-slate-700 text-sm">
+      พัฒนาโดย นายธนิท ธนพัตนิรัชกุล ครูผู้ช่วย โรงเรียนกาฬสินธุ์ปัญญานุกูล จังหวัดกาฬสินธุ์
+    </footer>
+  </div>
+
+  <script>
+    // Elements
+    const boardEl = document.getElementById('board');
+    const programArea = document.getElementById('programArea');
+    const programEmpty = document.getElementById('programEmpty');
+    const counterText = document.getElementById('counterText');
+    const posText = document.getElementById('posText');
+    const dirText = document.getElementById('dirText');
+    const statusText = document.getElementById('statusText');
+
+    const btnRun = document.getElementById('btnRun');
+    const btnStep = document.getElementById('btnStep');
+    const btnReset = document.getElementById('btnReset');
+    const btnClear = document.getElementById('btnClear');
+
+    const GRID = 10;
+    let robot = { r: GRID-1, c: 0, dir: 1 };
+    let startCell = { r: robot.r, c: robot.c };
+    let goal = { r: 0, c: GRID-1 };
+    let obstacles = [];
+    let running=false, queue=[];
+    let cells=[], robotEl=null;
+
+    // Utils
+    const inBounds=(r,c)=>r>=0 && r<GRID && c>=0 && c<GRID;
+    const key=(r,c)=>`${r}-${c}`;
+    function toChess(r,c){ const cols='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.slice(0,GRID).split(''); return `${cols[c]}${GRID-r}`; }
+    function dirThai(d){ return ['บน','ขวา','ล่าง','ซ้าย'][d]; }
+
+    // Board
+    function createBoard(){
+      boardEl.innerHTML=''; cells=[];
+      for(let r=0;r<GRID;r++){
+        cells[r]=[];
+        for(let c=0;c<GRID;c++){
+          const cell=document.createElement('div');
+          cell.className='cell aspect-square';
+          const idx=document.createElement('div'); idx.className='idx'; idx.textContent=(r*GRID+c).toString(); cell.appendChild(idx);
+          const trail=document.createElement('div'); trail.className='trail'; cell.appendChild(trail);
+          boardEl.appendChild(cell); cells[r][c]=cell;
+        }
+      }
+      placeStartOverlay();
+      placeGoal();
+      placeObstaclesEnsuringPath();
+    }
+    function placeStartOverlay(){
+      document.querySelectorAll('.start-overlay').forEach(e=>e.remove());
+      cells[startCell.r][startCell.c].appendChild(Object.assign(document.createElement('div'),{className:'start-overlay'}));
+    }
+    function placeGoal(){
+      document.querySelectorAll('.goal-holder').forEach(e=>e.remove());
+      document.querySelectorAll('.goal-overlay').forEach(e=>e.remove());
+      const gcell=cells[goal.r][goal.c];
+      const over=document.createElement('div'); over.className='goal-overlay'; gcell.appendChild(over);
+      const holder=document.createElement('div'); holder.className='goal-holder absolute inset-0 flex items-center justify-center';
+      const goalDiv=document.createElement('div'); goalDiv.className='goal goal-bounce';
+      const flag=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      flag.setAttribute('viewBox','0 0 64 64'); flag.style.width='72%'; flag.style.height='72%'; flag.style.transform='translateY(-3%)';
+      flag.innerHTML = `
+        <defs><linearGradient id="fg" x1="0" x2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e5e7eb"/></linearGradient></defs>
+        <rect x="8" y="6" width="6" height="52" rx="3" fill="#9ca3af"/>
+        <path d="M14 10c10 0 12 6 22 6 6 0 10-2 14-3v22c-4 1-8 3-14 3-10 0-12-6-22-6v-22z" fill="url(#fg)" stroke="#111827" stroke-opacity=".25"/>
+        <g fill="#111827"><rect x="18" y="12" width="6" height="6"/><rect x="30" y="12" width="6" height="6"/><rect x="24" y="18" width="6" height="6"/><rect x="36" y="18" width="6" height="6"/><rect x="24" y="30" width="6" height="6"/><rect x="36" y="30" width="6" height="6"/></g>`;
+      goalDiv.appendChild(flag); holder.appendChild(goalDiv); gcell.appendChild(holder);
+    }
+
+    // Obstacles
+    function clearObstacles(){ document.querySelectorAll('.rock-holder').forEach(e=>e.remove()); obstacles=[]; }
+    function drawRock(r,c,variant=1){
+      const cell=cells[r][c], holder=document.createElement('div'); holder.className='rock-holder';
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('viewBox','0 0 80 80'); svg.style.width='70%'; svg.style.height='70%';
+      svg.innerHTML = variant===1
+        ? `<defs><linearGradient id="rg1" x1="0" x2="1"><stop offset="0" stop-color="#6b7280"/><stop offset="1" stop-color="#4b5563"/></linearGradient></defs>
+           <path d="M10 54 L26 20 L56 16 L70 42 L54 64 L22 66 Z" fill="url(#rg1)" stroke="#334155" stroke-opacity=".35"/>`
+        : `<defs><linearGradient id="rg2" x1="0" x2="1"><stop offset="0" stop-color="#94a3b8"/><stop offset="1" stop-color="#64748b"/></linearGradient></defs>
+           <path d="M8 50 L18 22 L44 18 L64 30 L72 58 L40 66 Z" fill="url(#rg2)" stroke="#334155" stroke-opacity=".35"/>`;
+      holder.appendChild(svg); cell.appendChild(holder);
+    }
+    function isBlocked(r,c){ return obstacles.some(o=>o.r===r && o.c===c); }
+    function placeObstaclesEnsuringPath(){
+      let attempts=0;
+      do{
+        attempts++; clearObstacles();
+        const taken=new Set([key(startCell.r,startCell.c), key(goal.r,goal.c)]);
+        const singleCount=18+Math.floor(Math.random()*10);
+        const lineCount=6+Math.floor(Math.random()*4);
+        for(let i=0;i<singleCount;i++){
+          const r=Math.floor(Math.random()*GRID), c=Math.floor(Math.random()*GRID), k=key(r,c);
+          if(taken.has(k)){ i--; continue; } taken.add(k); obstacles.push({r,c}); drawRock(r,c,1);
+        }
+        for(let i=0;i<lineCount;i++){
+          const len=2+Math.floor(Math.random()*5), horiz=Math.random()<0.5;
+          let r=Math.floor(Math.random()*GRID), c=Math.floor(Math.random()*GRID), coords=[], ok=true;
+          for(let j=0;j<len;j++){
+            const rr=r+(horiz?0:j), cc=c+(horiz?j:0);
+            if(!inBounds(rr,cc) || taken.has(key(rr,cc))){ ok=false; break; }
+            coords.push({r:rr,c:cc});
+          }
+          if(!ok){ i--; continue; }
+          coords.forEach(p=>{ taken.add(key(p.r,p.c)); obstacles.push(p); drawRock(p.r,p.c, Math.random()<0.5?1:2); });
+        }
+        const len=shortestPathLength(startCell, goal);
+        if(len!==null && len>=20) break;
+      }while(attempts<40);
+      let safety=30;
+      while((shortestPathLength(startCell, goal)??0) < 20 && safety--){
+        const idx=Math.floor(Math.random()*obstacles.length); const rem=obstacles.splice(idx,1)[0];
+        if(!rem) break; const rock=cells[rem.r][rem.c].querySelector('.rock-holder'); if(rock) rock.remove();
+      }
+    }
+    function shortestPathLength(start, end){
+      const vis=Array.from({length:GRID},()=>Array(GRID).fill(false)); const q=[{...start,d:0}]; vis[start.r][start.c]=true;
+      while(q.length){
+        const cur=q.shift(); if(cur.r===end.r && cur.c===end.c) return cur.d;
+        const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+        for(const [dr,dc] of dirs){
+          const nr=cur.r+dr,nc=cur.c+dc;
+          if(!inBounds(nr,nc)||vis[nr][nc]||isBlocked(nr,nc)) continue;
+          vis[nr][nc]=true; q.push({r:nr,c:nc,d:cur.d+1});
+        }
+      } return null;
+    }
+
+    // Robot
+    function placeRobot(){
+      if(!robotEl){
+        robotEl=document.createElement('div'); robotEl.className='robot';
+        robotEl.innerHTML = `
+          <svg viewBox="0 0 80 80" class="w-10/12 h-10/12 drop-shadow-[0_8px_18px_rgba(15,23,42,.25)]">
+            <defs><linearGradient id="rg" x1="0" x2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs>
+            <rect x="12" y="18" width="56" height="40" rx="12" fill="url(#rg)" />
+            <circle cx="30" cy="38" r="7" fill="#fff"/><circle cx="50" cy="38" r="7" fill="#fff"/>
+            <rect x="24" y="56" width="32" height="8" rx="4" fill="#0ea5e9"/><rect x="36" y="8" width="8" height="10" rx="2" fill="#34d399"/>
+          </svg>`;
+      }
+      document.querySelectorAll('.robot-holder').forEach(e=>e.remove());
+      const holder=document.createElement('div'); holder.className='robot-holder absolute inset-0 flex items-center justify-center';
+      cells[robot.r][robot.c].appendChild(holder); holder.appendChild(robotEl);
+      posText.textContent = toChess(robot.r, robot.c);
+      dirText.textContent = ['N','E','S','W'][robot.dir] || 'ขวา';
+    }
+    function leaveTrail(r,c){
+      const dot=document.createElement('div'); dot.className='dot'; dot.style.left='50%'; dot.style.top='50%';
+      cells[r][c].querySelector('.trail').appendChild(dot);
+    }
+
+    // Program build
+    function updateCounter(){
+      const n = programArea.querySelectorAll('.puzzle[data-program="1"]').length;
+      counterText.textContent = `บล็อก: ${n} ชิ้น`;
+      programEmpty.style.display = n ? 'none' : 'block';
+    }
+    function buildQueueFrom(container){
+      const items=[...container.children].filter(el=>el.classList && el.classList.contains('puzzle') && el.dataset.program==='1' && !el.classList.contains('placeholder'));
+      const cmds=[];
+      for(const b of items){
+        const t=b.dataset.type;
+        if(['N','S','E','W'].includes(t)) cmds.push({type:t});
+        else if(t==='LOOP'){
+          const count = Math.max(1, parseInt(b.dataset.count||'5'));
+          const inner = b.querySelector('.inner-slot');
+          const innerCmds = inner ? buildQueueFrom(inner) : [];
+          cmds.push({type:'LOOP', count, inner: innerCmds});
+        }
+      }
+      return cmds;
+    }
+    function flatten(cmds){
+      const out=[]; const walk=list=>{
+        for(const c of list){
+          if(c.type==='LOOP'){ for(let i=0;i<c.count;i++) walk(c.inner); }
+          else out.push(c);
+        }
+      }; walk(cmds); return out;
+    }
+    function buildQueue(){ return flatten(buildQueueFrom(programArea)); }
+
+    // DnD setup (from cmdBar to programArea/inner slots)
+    const placeholder=document.createElement('div'); placeholder.className='placeholder drop-highlight'; placeholder.style.height='56px'; placeholder.style.margin='6px 0';
+    let dragSrc=null;
+
+    function setupDropZone(zone){
+      zone.addEventListener('dragover', e=>{
+        e.preventDefault();
+        const after=getDragAfter(zone, e.clientY);
+        if(!after) zone.appendChild(placeholder); else zone.insertBefore(placeholder, after);
+      });
+      zone.addEventListener('drop', e=>{
+        e.preventDefault();
+        const origin=e.dataTransfer.getData('text/plain');
+        // ป้องกันการเพิ่มซ้ำถ้ากดคลิกที่แถบคำสั่งและลากพร้อมกัน
+        if(origin==='tool' && dragSrc){
+          const newBlock=createProgramBlock(dragSrc);
+          if(placeholder.parentElement===zone) zone.insertBefore(newBlock, placeholder); else zone.appendChild(newBlock);
+        } else if(origin==='prog' && dragSrc){
+          if(placeholder.parentElement===zone) zone.insertBefore(dragSrc, placeholder); else zone.appendChild(dragSrc);
+        }
+        dragSrc=null;
+        placeholder.remove(); updateCounter();
+      });
+    }
+    function getDragAfter(container, y){
+      const els=[...container.querySelectorAll(':scope > .puzzle[data-program="1"]')];
+      return els.reduce((closest,child)=>{
+        const box=child.getBoundingClientRect(); const offset=y - box.top - box.height/2;
+        if(offset<0 && offset>closest.offset) return {offset, element:child}; else return closest;
+      }, {offset:Number.NEGATIVE_INFINITY}).element;
+    }
+    setupDropZone(programArea);
+
+    // Draggable from cmd bar
+    function setupCmdBar(){
+      document.querySelectorAll('#cmdBar .puzzle[draggable="true"]').forEach(b=>{
+        b.addEventListener('dragstart', e=>{ e.dataTransfer.setData('text/plain','tool'); dragSrc=b; b.style.opacity=.6; });
+        b.addEventListener('dragend', e=>{ b.style.opacity=1; });
+        // Keep the count on LOOP in the palette synced
+        if(b.dataset.type==='LOOP'){
+          const sel=b.querySelector('.cntSelect');
+          if(sel){ sel.addEventListener('change', ()=>{ b.dataset.count = sel.value; }); }
+        }
+      });
+
+      // Click to add
+      document.getElementById('cmdBar').addEventListener('click', e=>{
+        const b=e.target.closest('.puzzle[draggable="true"]'); if(!b) return;
+        // ถ้ามาจากปุ่มเลือกจำนวนใน LOOP ให้ไม่สร้างบล็อกซ้ำ
+        if(e.target.classList && e.target.classList.contains('cntSelect')) return;
+        const nb=createProgramBlock(b); programArea.appendChild(nb); updateCounter();
+      });
+    }
+
+    function addProgramBlockEvents(block){
+      block.addEventListener('dragstart', e=>{ e.dataTransfer.setData('text/plain','prog'); dragSrc=block; block.style.opacity=.5; placeholder.style.height=block.getBoundingClientRect().height+'px'; });
+      block.addEventListener('dragend', e=>{ block.style.opacity=1; placeholder.remove(); });
+
+      // Loop selector (fixed menu inside, not draggable)
+      if(block.dataset.type==='LOOP'){
+        const inner = block.querySelector('.inner-slot');
+        if(inner) {
+          setupDropZone(inner);
+          // Let users drop directly onto the loop block to place inside its slot
+          const highlight = ()=> inner.classList.add('drop-highlight');
+          const unhighlight = ()=> inner.classList.remove('drop-highlight');
+
+          block.addEventListener('dragover', e=>{
+            e.preventDefault();
+            highlight();
+            const after = getDragAfter(inner, e.clientY);
+            if(!after) inner.appendChild(placeholder); else inner.insertBefore(placeholder, after);
+          });
+          block.addEventListener('dragleave', unhighlight);
+          block.addEventListener('drop', e=>{
+            e.preventDefault();
+            const origin = e.dataTransfer.getData('text/plain');
+            if(origin==='tool' && dragSrc){
+              const newBlock = createProgramBlock(dragSrc);
+              if(placeholder.parentElement===inner) inner.insertBefore(newBlock, placeholder); else inner.appendChild(newBlock);
+            } else if(origin==='prog' && dragSrc){
+              if(placeholder.parentElement===inner) inner.insertBefore(dragSrc, placeholder); else inner.appendChild(dragSrc);
+            }
+            dragSrc=null;
+            placeholder.remove();
+            unhighlight();
+            updateCounter();
+          });
+        }
+
+        const select = block.querySelector('.cntSelect');
+        if(select){
+          select.addEventListener('click', e=>e.stopPropagation());
+          select.addEventListener('change', ()=>{
+            block.dataset.count = select.value;
+          });
+        }
+
+        const del = block.querySelector('.deleteBtn');
+        if(del) del.addEventListener('click', ()=>{ block.remove(); updateCounter(); });
+      } else {
+        const del = block.querySelector('.deleteBtn');
+        if(del) del.addEventListener('click', ()=>{ block.remove(); updateCounter(); });
+      }
+    }
+
+    function createProgramBlock(src){
+      const type=src.dataset.type;
+      const wrap=document.createElement('div');
+      wrap.className = 'puzzle ' + (type==='LOOP' ? 'puzzle-loop small loop' : 'puzzle-dir small');
+      wrap.setAttribute('draggable','true');
+      wrap.dataset.program='1';
+      wrap.dataset.type=type;
+
+      let content='';
+      if(type==='N') content = `<svg class="icon" viewBox="0 0 24 24"><path fill="#fff" d="M12 2l5 5h-3v15h-4V7H7z"/></svg><span class="text">N</span><button class="deleteBtn ml-2 px-2 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white">ลบ</button>`;
+      if(type==='S') content = `<svg class="icon" viewBox="0 0 24 24" style="transform:rotate(180deg)"><path fill="#fff" d="M12 2l5 5h-3v15h-4V7H7z"/></svg><span class="text">S</span><button class="deleteBtn ml-2 px-2 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white">ลบ</button>`;
+      if(type==='E') content = `<svg class="icon" viewBox="0 0 24 24" style="transform:rotate(90deg)"><path fill="#fff" d="M12 2l5 5h-3v15h-4V7H7z"/></svg><span class="text">E</span><button class="deleteBtn ml-2 px-2 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white">ลบ</button>`;
+      if(type==='W') content = `<svg class="icon" viewBox="0 0 24 24" style="transform:rotate(-90deg)"><path fill="#fff" d="M12 2l5 5h-3v15h-4V7H7z"/></svg><span class="text">W</span><button class="deleteBtn ml-2 px-2 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white">ลบ</button>`;
+      if(type==='LOOP'){
+        const count = src.querySelector('.cntSelect') ? src.querySelector('.cntSelect').value : '5';
+        wrap.dataset.count = count;
+        content = `
+          <svg class="icon" viewBox="0 0 24 24"><path fill="#fff" d="M17 1v4H7.8A6.8 6.8 0 0 0 1 11.8 6.8 6.8 0 0 0 7.8 18H10v-2H7.8A4.8 4.8 0 0 1 3 11.8 4.8 4.8 0 0 1 7.8 7H17v4l6-5-6-5z"/></svg>
+          <span class="text">ทำซ้ำ</span>
+          <select class="loop-select ml-1 cntSelect" aria-label="จำนวนรอบ">
+            ${[2,3,4,5,6,8,10,12,15,20].map(v=>`<option ${v==count?'selected':''}>${v}</option>`).join('')}
+          </select>
+          <div class="inner-slot" data-inner="1"></div>
+          <div class="loop-controls">
+            <button class="deleteBtn px-2 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white">ลบ</button>
+          </div>`;
+      }
+      wrap.innerHTML = content;
+      addProgramBlockEvents(wrap);
+      return wrap;
+    }
+
+    // Movement
+    const WAIT_MS = 200;
+    function canMove(r,c){ return inBounds(r,c) && !isBlocked(r,c); }
+    function stepOnce(){
+      if(queue.length===0){ doneRun(); return; }
+      const cmd=queue.shift();
+      if(['N','S','E','W'].includes(cmd.type)){
+        let nr=robot.r, nc=robot.c;
+        if(cmd.type==='N') nr--; if(cmd.type==='S') nr++; if(cmd.type==='E') nc++; if(cmd.type==='W') nc--;
+        if(!canMove(nr,nc)){ statusText.textContent='ยังไม่ถูกต้อง ชนสิ่งกีดขวาง/ขอบ ลองใหม่อีกครั้ง'; flashCell(robot.r, robot.c, '#fecaca'); doneRun(true); return; }
+        leaveTrail(robot.r, robot.c);
+        robot.r=nr; robot.c=nc; placeRobot();
+        if(robot.r===goal.r && robot.c===goal.c){ statusText.textContent='เยี่ยม! ถึงธงเส้นชัยแล้ว'; confetti(); doneRun(); return; }
+        setTimeout(stepOnce, WAIT_MS);
+      }else{ setTimeout(stepOnce, 100); }
+    }
+    function run(){
+      if(running) return;
+      statusText.textContent='กำลังทำงาน...';
+      queue=buildQueue();
+      if(queue.length===0){ statusText.textContent='ยังไม่มีคำสั่ง'; return; }
+      running=true; lockUI(true); stepOnce();
+    }
+    function stepButton(){
+      if(running) return;
+      queue=queue.length?queue:buildQueue();
+      if(queue.length===0){ statusText.textContent='ยังไม่มีคำสั่ง'; return; }
+      running=true; lockUI(true);
+      const single=queue.shift(); queue=[single]; stepOnce();
+    }
+    function doneRun(error=false){
+      // ปลดล็อกปุ่มเสมอหลังจบ ไม่ว่าจบปกติหรือพลาด
+      running=false;
+      queue = [];
+      lockUI(false);
+      if(!error && (robot.r!==goal.r || robot.c!==goal.c)){
+        statusText.textContent='ยังไม่ถูกต้อง ลองใหม่อีกครั้ง';
+      }
+    }
+    function lockUI(disabled){
+      [btnRun, btnStep, btnClear, btnReset].forEach(b=>{ b.disabled=disabled; b.style.opacity=disabled?.6:1; b.style.pointerEvents=disabled?'none':'auto'; });
+    }
+
+    // Buttons
+    btnRun.addEventListener('click', run);
+    btnStep.addEventListener('click', stepButton);
+    btnReset.addEventListener('click', ()=>{
+      document.querySelectorAll('.trail').forEach(t=>t.innerHTML='');
+      robot={ r:startCell.r, c:startCell.c, dir:1 }; placeRobot(); statusText.textContent='';
+    });
+    btnClear.addEventListener('click', ()=>{
+      // clear program
+      [...programArea.querySelectorAll('.puzzle[data-program="1"]')].forEach(el=>el.remove());
+      updateCounter();
+      statusText.textContent='สุ่มตำแหน่งเริ่ม/ธง และสิ่งกีดขวางใหม่แล้ว';
+      // clear trail
+      document.querySelectorAll('.trail').forEach(t=>t.innerHTML='');
+      // randomize start/goal
+      const pick=()=>({ r:Math.floor(Math.random()*GRID), c:Math.floor(Math.random()*GRID) });
+      startCell=pick(); goal=pick(); while(startCell.r===goal.r && startCell.c===goal.c){ goal=pick(); }
+      createBoard();
+      robot={ r:startCell.r, c:startCell.c, dir:1 }; placeRobot();
+    });
+
+    function flashCell(r,c,color){
+      const overlay=document.createElement('div');
+      Object.assign(overlay.style,{position:'absolute',inset:'0',background:color,opacity:'.35',borderRadius:'12px',pointerEvents:'none'});
+      cells[r][c].appendChild(overlay); setTimeout(()=>overlay.remove(), 240);
+    }
+
+    // Confetti
+    const confettiCanvas=document.getElementById('confettiCanvas');
+    function resizeConfetti(){
+      const rect=boardEl.getBoundingClientRect();
+      confettiCanvas.width=rect.width; confettiCanvas.height=rect.width;
+      confettiCanvas.style.width=rect.width+'px'; confettiCanvas.style.height=rect.width+'px';
+    }
+    window.addEventListener('resize', resizeConfetti);
+    function confetti(){
+      resizeConfetti();
+      const ctx=confettiCanvas.getContext('2d'); const W=confettiCanvas.width, H=confettiCanvas.height;
+      const pieces=Array.from({length:90}).map(()=>({x:Math.random()*W,y:-10-Math.random()*40,r:6+Math.random()*10,c:['#34d399','#60a5fa','#f59e0b','#f472b6','#a78bfa','#fde047'][Math.floor(Math.random()*6)],v:1.5+Math.random()*2.5,w:-1+Math.random()*2,a:Math.random()*Math.PI*2}));
+      let t=0; (function anim(){ ctx.clearRect(0,0,W,H); pieces.forEach(p=>{ p.y+=p.v; p.x+=p.w; p.a+=0.1; ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a); ctx.fillStyle=p.c; ctx.fillRect(-p.r/2, -p.r/2, p.r, p.r*0.6); ctx.restore(); }); if(++t<120) requestAnimationFrame(anim); else ctx.clearRect(0,0,W,H); })();
+    }
+
+    // Init
+    function init(){
+      createBoard(); robot={ r:startCell.r, c:startCell.c, dir:1 }; placeRobot(); resizeConfetti();
+      setupCmdBar();
+      // DnD protect
+      document.addEventListener('dragover', e=>e.preventDefault());
+      document.addEventListener('drop', e=>e.preventDefault());
+      updateCounter();
+    }
+    init();
+  </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'96fea77284772dc8',t:'MTc1NTMyMzQyNi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
